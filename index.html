@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>OpenHire - API Management</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            background: radial-gradient(circle at top left, #1db954, #121212 40%);
+            background-color: #121212;
+            color: white;
+            font-family: 'Circular', sans-serif;
+        }
+        .sidebar { background-color: rgba(6,6,6,0.6); width: 260px; border-right: 1px solid rgba(255,255,255,0.03); }
+        .glass-card {
+            background: rgba(0,0,0,0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 12px;
+        }
+        .btn-green { background: linear-gradient(90deg, #10b981 0%, #1db954 100%); color: #041014; transition: 0.2s; }
+        .btn-green:hover { transform: translateY(-2px); opacity: 0.95; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+    <div class="sidebar p-6 flex flex-col justify-between">
+        <div>
+            <div class="text-[#1db954] text-2xl font-black mb-10">OpenHire</div>
+            <nav class="space-y-4">
+                <div class="text-indigo-400 bg-indigo-500/10 p-3 rounded-lg font-bold cursor-pointer"><i class="fa-solid fa-key mr-2"></i> API Keys</div>
+                <div class="text-gray-500 p-3 hover:text-white cursor-pointer"><i class="fa-solid fa-book mr-2"></i> Documentation</div>
+            </nav>
+        </div>
+        <div class="bg-white/5 p-4 rounded-xl">
+            <p id="user-display" class="font-bold text-sm">User</p>
+            <button onclick="localStorage.clear(); location.href='login.html'" class="text-red-400 text-xs mt-2 uppercase font-bold">Logout</button>
+        </div>
+    </div>
+
+    <div class="flex-1 p-10 overflow-y-auto">
+        <div class="flex justify-between items-start mb-10">
+            <div>
+                <h1 class="text-3xl font-bold text-[#1db954]">API Management</h1>
+                <p class="text-gray-400 mt-1">Kelola kunci akses dan uji coba endpoint.</p>
+            </div>
+            <button onclick="addKey()" class="btn-green px-6 py-2.5 rounded-xl font-bold text-sm shadow-lg">
+                <i class="fa-solid fa-plus mr-2"></i> New API Key
+            </button>
+        </div>
+
+        <div class="grid grid-cols-12 gap-8">
+            <div class="col-span-5">
+                <p class="text-[#1db954] text-[10px] font-bold uppercase tracking-widest mb-4">Your Active Keys</p>
+                <div id="keys-container" class="space-y-4 mb-6"></div>
+
+                <!-- ADMIN: Users & Their Jobs -->
+                <div id="admin-users" class="mt-6">
+                    <p class="text-[#1db954] text-[10px] font-bold uppercase tracking-widest mb-4">User Postings</p>
+                    <div id="users-container" class="space-y-4"></div>
+                </div>
+            </div>
+
+            <div class="col-span-7">
+                <div class="glass-card p-8">
+                    <h3 class="font-bold mb-6 italic"><i class="fa-solid fa-terminal mr-2 text-[#1db954]"></i> API Playground</h3>
+                    <div class="space-y-5">
+                        <label class="text-xs text-gray-500">1. Select Key</label>
+                        <select id="key-selector" class="w-full bg-[#05030d] border border-zinc-800 p-3 rounded-lg outline-none focus:border-indigo-500 text-sm"></select>
+                        
+                        <label class="text-xs text-gray-500">2. Endpoint</label>
+                        <select id="endpoint-selector" class="w-full bg-[#05030d] border border-zinc-800 p-3 rounded-lg text-sm">
+                            <option value="/api/jobs">GET /jobs (Daftar Lowongan)</option>
+                        </select>
+                        
+                        <button onclick="sendRequest()" class="w-full btn-green py-4 rounded-xl font-black tracking-widest text-sm italic">SEND REQUEST <i class="fa-solid fa-paper-plane ml-2"></i></button>
+                        
+                        <div class="mt-6">
+                            <p class="text-[10px] text-gray-500 uppercase font-bold mb-2 tracking-widest">Response</p>
+                            <pre id="json-output" class="bg-black p-6 rounded-xl text-emerald-400 text-xs border border-white/5 min-h-[250px] overflow-auto">// Menunggu request...</pre>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const uId = localStorage.getItem('userId');
+        const username = localStorage.getItem('username');
+
+        window.onload = () => {
+            document.getElementById('user-display').innerText = username;
+            loadKeys();
+
+            // Show admin section only if role === 'admin'
+            const role = localStorage.getItem('role');
+            if (role === 'admin') {
+                document.getElementById('admin-users').style.display = 'block';
+                loadUsersWithJobs();
+            } else {
+                document.getElementById('admin-users').style.display = 'none';
+            }
+        };
+
+        async function loadKeys() {
+            const res = await fetch(`http://localhost:5000/api/keys?userId=${uId}`);
+            const keys = await res.json();
+            
+            // Render list di sisi kiri
+            document.getElementById('keys-container').innerHTML = keys.map(k => `
+                <div class="glass-card p-4 flex justify-between items-center border border-zinc-800 hover:border-indigo-500/50 transition">
+                    <div>
+                        <p class="font-bold text-sm text-gray-200">${k.name}</p>
+                        <code class="text-[#1db954] text-[11px] font-mono">${k.key}</code>
+                    </div>
+                    <button onclick="deleteKey(${k.id})" class="text-zinc-600 hover:text-red-500 transition"><i class="fa-solid fa-trash-can"></i></button>
+                </div>
+            `).join('');
+
+            // Update dropdown di Playground
+            document.getElementById('key-selector').innerHTML = 
+                '<option disabled selected>-- Choose Key --</option>' + 
+                keys.map(k => `<option value="${k.key}">${k.name} (${k.key})</option>`).join('');
+        }
+
+        // ADMIN: load users with their posted jobs
+        async function loadUsersWithJobs() {
+            const out = document.getElementById('users-container');
+            out.innerHTML = '<p class="text-sm text-gray-400">Memuat daftar user...</p>';
+            try {
+                const res = await fetch('http://localhost:5000/api/admin/users-with-jobs');
+                const users = await res.json();
+
+                if (!users || users.length === 0) {
+                    out.innerHTML = '<p class="text-sm text-gray-400">Belum ada users atau job.</p>';
+                    return;
+                }
+
+                out.innerHTML = users.map(u => `
+                    <div class="glass-card p-4 border border-zinc-800">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <p class="font-bold text-sm text-gray-200">${u.username} <span class="text-xs text-gray-400">(${u.email})</span></p>
+                                <p class="text-xs text-gray-500">Member sejak: ${new Date(u.createdAt).toLocaleString()}</p>
+                            </div>
+                        </div>
+
+                        <div class="mt-3 space-y-2">
+                            ${u.jobs && u.jobs.length ? u.jobs.map(job => `
+                                <div class="p-3 bg-black/40 rounded-md flex justify-between items-center">
+                                    <div>
+                                        <p class="text-sm font-bold">${job.title} <span class="text-xs text-gray-400">(${job.company})</span></p>
+                                        <p class="text-xs text-gray-400">Lokasi: ${job.location || '-'} • Gaji: ${job.salary || '-'}</p>
+                                        <p class="text-xs text-gray-500">Dipost: ${new Date(job.createdAt).toLocaleString()}</p>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <button onclick="viewJob(${job.id})" class="px-3 py-1 rounded bg-[#1db954] text-black text-xs font-bold">View</button>
+                                        <button onclick="deleteJob(${job.id})" class="px-3 py-1 rounded bg-red-600 text-white text-xs font-bold">Delete</button>
+                                    </div>
+                                </div>
+                            `).join('') : '<p class="text-xs text-gray-400 italic">Belum memposting lowongan apapun.</p>'}
+                        </div>
+                    </div>
+                `).join('');
+
+            } catch (err) {
+                out.innerHTML = '<p class="text-sm text-red-400">Gagal memuat data: ' + (err.message || err) + '</p>';
+            }
+        }
+
+        // VIEW job details (kaum sederhana: alert atau modal)
+        function viewJob(jobId) {
+            // Simple behavior: fetch job detail and show in alert
+            fetch('http://localhost:5000/api/jobs')
+                .then(r => r.json())
+                .then(list => {
+                    const job = list.find(j => j.id === jobId);
+                    if (!job) return alert('Job tidak ditemukan');
+                    alert(`Title: ${job.title}\nCompany: ${job.company}\nLocation: ${job.location || '-'}\nSalary: ${job.salary || '-'}\nDescription: ${job.description || '-'}\nPosted: ${new Date(job.createdAt).toLocaleString()}`);
+                }).catch(e => alert('Gagal memuat job: ' + (e.message || e)));
+        }
+
+        // Delete job (admin)
+        async function deleteJob(id) {
+            if (!confirm('Hapus lowongan ini?')) return;
+            try {
+                const res = await fetch(`http://localhost:5000/api/jobs/${id}`, { method: 'DELETE' });
+                if (!res.ok) throw new Error('Gagal menghapus');
+                alert('Lowongan dihapus');
+                // Refresh both playground and users list
+                loadUsersWithJobs();
+            } catch (err) {
+                alert('Gagal menghapus: ' + (err.message || err));
+            }
+        }
+
+        async function addKey() {
+            const name = prompt("Masukkan Nama API Key (misal: Production):");
+            if (!name) return;
+            await fetch('http://localhost:5000/api/keys/generate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ userId: uId, name })
+            });
+            loadKeys();
+        }
+
+        async function deleteKey(id) {
+            if (confirm("Revoke/Hapus key ini?")) {
+                await fetch(`http://localhost:5000/api/keys/${id}`, { method: 'DELETE' });
+                loadKeys();
+            }
+        }
+
+        async function sendRequest() {
+            const key = document.getElementById('key-selector').value;
+            const out = document.getElementById('json-output');
+            
+            if (!key || key.includes("Choose")) return alert("Silakan pilih API Key terlebih dahulu!");
+
+            out.innerText = "// Fetching data dari server...";
+            
+            try {
+                const res = await fetch('http://localhost:5000/api/jobs');
+                const data = await res.json();
+                out.innerText = JSON.stringify({ 
+                    status: "Success", 
+                    authenticated_with: key, 
+                    timestamp: new Date().toISOString(),
+                    data: data 
+                }, null, 4);
+            } catch (err) {
+                out.innerText = "// Error: Gagal terhubung ke API";
+            }
+        }
+    </script>
+</body>
+</html>
